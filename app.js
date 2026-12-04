@@ -249,7 +249,7 @@ function showDocs(view) {
   $('#nav').innerHTML = navHtml(view);
   const main = $('#docs-main');
   if (view === 'about') { main.innerHTML = `<div class="page-wrap">${aboutPage()}</div>`; document.title = 'About · Anson Ng'; }
-  else if (view === 'personal') { main.innerHTML = `<div class="page-wrap">${personalPage()}</div>`; document.title = 'Personal · Anson Ng'; }
+  else if (view === 'personal') { main.innerHTML = `<div class="page-wrap">${personalPage()}</div>`; document.title = 'Personal · Anson Ng'; mountGeoMap(); mountGeoHist(); }
   else if (view === 'resume') {
     document.title = 'Resume · Anson Ng';
     main.innerHTML = `<h1 class="dm-title">${navIcon('resume')}Resume</h1>
@@ -436,20 +436,130 @@ function aboutPage() {
 function personalPage() {
   const x = C.personal;
   return `<div class="doc">
-    <section class="hero" style="grid-template-columns:1fr">
-      <div><h1>Off the clock</h1><p>${x.intro}</p>
-      <div class="sec-title" style="margin:14px 0 6px"><h2>Right now</h2></div>
-      <ul style="margin:0;padding-left:18px">${x.now.map(n => `<li>${n}</li>`).join('')}</ul></div>
-    </section>
-    <div class="sec-title"><h2>Versions</h2><span>Newest first</span></div>
-    ${x.log.map(v => `<article class="version" id="ver-${v.v}">
-      <header><span class="vtag">${esc(v.v)}</span><h3>${esc(v.title)}</h3><time>${esc(v.date)}</time></header>
-      ${v.body || ''}
-      ${v.photos ? `<div class="shots">${v.photos.map(s => `<img src="${s}" alt="" onerror="this.remove()">`).join('')}</div>` : ''}
-    </article>`).join('')}
-    <div class="sec-title"><h2>Things I like</h2></div>
+    ${roboticsSection(x.robotics)}
+    ${geotasticSection(x.geoguessr)}
+    <div class="sec-title"><h2>Miscellaneous</h2></div>
     <table class="table">${x.likes.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${v}</td></tr>`).join('')}</table>
   </div>`;
+}
+
+/* ---------------- Geotastic snapshot (Personal page) ---------------- */
+// Data: geotastic.js (a one-time export, not live). The map library loads only when this page opens.
+const GEO = window.GEOTASTIC;
+const fmtInt = n => Math.round(n).toLocaleString('en-US');
+function geoHistogram(g) {
+  const W = 640, H = 230, m = { l: 40, r: 12, t: 14, b: 34 };
+  const iw = W - m.l - m.r, ih = H - m.t - m.b, n = g.histogram.length, maxScore = n * g.bucketSize;
+  const top = Math.max(...g.histogram);
+  const step = top > 60 ? 25 : top > 30 ? 10 : 5, yMax = Math.ceil(top / step) * step;
+  const x = v => m.l + (v / maxScore) * iw, y = v => m.t + ih - (v / yMax) * ih, bw = iw / n;
+  let out = '';
+  for (let v = 0; v <= yMax; v += step)
+    out += `<line class="grid" x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}"/><text class="ylab" x="${m.l - 6}" y="${y(v) + 4}">${v}</text>`;
+  g.histogram.forEach((c, i) => {
+    const lo = i * g.bucketSize, hi = i === n - 1 ? maxScore : lo + g.bucketSize - 1;
+    out += `<rect class="bar" data-i="${i}" x="${x(lo) + 1}" y="${y(c)}" width="${bw - 2}" height="${Math.max(0, y(0) - y(c))}" rx="1.5"/>`;
+  });
+  const ax = x(g.averageScore);
+  out += `<line class="avg" x1="${ax}" x2="${ax}" y1="${m.t}" y2="${y(0)}"/><text class="avg-lab" x="${ax - 5}" y="${m.t + 10}">avg ${fmtInt(g.averageScore)}</text>`;
+  g.histogram.forEach((c, i) => {   // drawn last so they sit on top of the average line
+    const lo = i * g.bucketSize, hi = i === n - 1 ? maxScore : lo + g.bucketSize - 1;
+    out += `<rect class="hit" data-i="${i}" data-tip="<b>${c}</b> guess${c === 1 ? '' : 'es'} scored ${fmtInt(lo)}–${fmtInt(hi)}" x="${x(lo)}" y="${m.t}" width="${bw}" height="${ih}"/>`;
+  });
+  for (let v = 0; v <= maxScore; v += 1000)
+    out += `<text class="xlab" x="${x(v)}" y="${H - m.b + 16}">${v ? v / 1000 + 'k' : '0'}</text>`;
+  out += `<line class="axis" x1="${m.l}" x2="${W - m.r}" y1="${y(0)}" y2="${y(0)}"/><text class="xtitle" x="${m.l + iw / 2}" y="${H - 2}">Points per guess (max 6,000)</text>`;
+  return `<svg class="geo-hist" viewBox="0 0 ${W} ${H}" role="img" aria-label="Histogram of points per guess, ${g.guesses} guesses, average ${fmtInt(g.averageScore)}">${out}</svg>`;
+}
+function geotasticSection(t = {}) {
+  const g = GEO;
+  if (!g) return '';
+  const tile = (v, l) => `<div class="geo-tile"><b>${v}</b><span>${l}</span></div>`;
+  return `<div class="sec-title"><h2>Geoguessr</h2><span>${esc(t.snapshot || '')}</span></div>
+    <section class="geo">
+      <div class="geo-text">${t.intro || ''}</div>
+      <div class="geo-tiles">${tile(fmtInt(g.games), 'ranked games')}${tile(fmtInt(g.guesses), 'guesses')}${tile(fmtInt(g.averageScore), 'average points')}${tile(Math.round(g.winRate * 100) + '%', 'win rate')}</div>
+      <figure class="geo-fig">
+        <figcaption>Where I guessed <span>Click, then scroll to zoom, drag to pan</span></figcaption>
+        <div class="geo-map" id="geo-map"><p class="empty">Loading map…</p></div>
+      </figure>
+      <div class="geo-text">${t.afterMap || ''}</div>
+      <figure class="geo-fig">
+        <figcaption>Points per guess <span>Hover a bar for the count</span></figcaption>
+        <div class="geo-hist-wrap">${geoHistogram(g)}<div class="geo-tip" role="status" hidden></div></div>
+      </figure>
+      <div class="geo-text">${t.afterHist || ''}</div>
+    </section>`;
+}
+function roboticsSection(r) {
+  if (!r) return '';
+  return `<div class="sec-title"><h2>Robotics</h2></div>
+    <section class="geo">
+      <div class="geo-text">${r.body || ''}</div>
+      <div class="frc-gallery">${(r.photos || []).map(([src, cap]) =>
+        `<figure><a href="${esc(src)}"><img src="${esc(src)}" alt="${esc(cap)}" loading="lazy"></a><figcaption>${esc(cap)}</figcaption></figure>`).join('')}</div>
+      <div class="geo-text">${r.outro || ''}</div>
+    </section>`;
+}
+// Chart tooltip: our own, so it shows instantly and works on touch (the SVG <title> tooltip was unreliable)
+function mountGeoHist() {
+  const wrap = document.querySelector('.geo-hist-wrap');
+  if (!wrap) return;
+  const tip = wrap.querySelector('.geo-tip');
+  const show = e => {
+    const hit = e.target.closest?.('.hit');
+    wrap.querySelectorAll('.bar.on').forEach(b => b.classList.remove('on'));
+    if (!hit) { tip.hidden = true; return; }
+    const bar = wrap.querySelector(`.bar[data-i="${hit.dataset.i}"]`);
+    bar?.classList.add('on');
+    tip.innerHTML = hit.dataset.tip;
+    tip.hidden = false;
+    const wr = wrap.getBoundingClientRect(), br = (bar || hit).getBoundingClientRect();
+    const x = Math.min(Math.max(br.left + br.width / 2 - wr.left, tip.offsetWidth / 2), wr.width - tip.offsetWidth / 2);
+    tip.style.left = x + 'px';
+    tip.style.top = Math.max(br.top - wr.top, tip.offsetHeight + 6) + 'px';   // just above the bar
+  };
+  wrap.addEventListener('pointermove', show);
+  wrap.addEventListener('pointerdown', show);
+  wrap.addEventListener('pointerleave', () => { tip.hidden = true; wrap.querySelectorAll('.bar.on').forEach(b => b.classList.remove('on')); });
+}
+let leafletReady = null, geoMap = null;
+function loadScript(src, attrs = {}) {
+  return new Promise((res, rej) => {
+    const s = Object.assign(document.createElement('script'), { src, onload: res, onerror: rej });
+    for (const [k, v] of Object.entries(attrs)) s.setAttribute(k, v);
+    document.head.appendChild(s);
+  });
+}
+function loadLeaflet() {
+  if (leafletReady) return leafletReady;
+  const css = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css' });
+  css.integrity = 'sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY='; css.crossOrigin = '';
+  document.head.appendChild(css);
+  leafletReady = loadScript('https://unpkg.com/leaflet@1.9.4/dist/leaflet.js', { integrity: 'sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=', crossorigin: '' })
+    .then(() => loadScript('vendor/leaflet-heat.js'))
+    .catch(e => { leafletReady = null; throw e; });
+  return leafletReady;
+}
+async function mountGeoMap() {
+  const el = document.getElementById('geo-map');
+  if (!el || !GEO) return;
+  try { await loadLeaflet(); } catch { el.innerHTML = '<p class="empty">The map could not load.</p>'; return; }
+  if (!el.isConnected) return;   // left the page while loading
+  el.innerHTML = '';
+  geoMap?.remove();   // the previous visit's map, now off the page
+  // trackResize off: Leaflet's own window-resize handler kept redrawing (and erroring) after the page was left
+  const map = geoMap = window.L.map(el, { scrollWheelZoom: false, worldCopyJump: true, minZoom: 1, maxZoom: 12, zoomSnap: 0.5, trackResize: false });
+  new ResizeObserver(() => { if (el.isConnected && el.clientWidth) map.invalidateSize(); }).observe(el);
+  window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19, className: 'geo-tiles-muted',
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+  }).addTo(map);
+  map.fitBounds([[-48, -125], [68, 155]]);
+  window.L.heatLayer(GEO.points, { radius: 11, blur: 13, minOpacity: 0.3, maxZoom: 4 }).addTo(map);
+  // Don't hijack page scrolling: wheel-zoom turns on once the map is clicked, and off when the mouse leaves.
+  map.on('click focus', () => map.scrollWheelZoom.enable());
+  el.addEventListener('mouseleave', () => map.scrollWheelZoom.disable());
 }
 
 /* ---------------- Left panels ---------------- */
@@ -465,8 +575,9 @@ function tabManagerPanel() {
     <div class="left-foot">Drag in a 3D tab to orbit, scroll to zoom, right-drag to pan.</div>`;
 }
 function personalPanel() {
-  return `<div class="panel-head">Versions <span class="count">${C.personal.log.length}</span></div>
-    <div class="panel-scroll"><ul class="flist">${C.personal.log.map(v =>
+  const log = C.personal.log || [];
+  return `<div class="panel-head">Versions <span class="count">${log.length}</span></div>
+    <div class="panel-scroll"><ul class="flist">${log.map(v =>
       `<li><button type="button" class="fi" data-ver="${esc(v.v)}">${ic('ver', 'ic-ver')}<span class="lbl">${esc(v.title)}</span><span class="meta">${esc(v.v)}</span></button></li>`).join('')}
     </ul></div>`;
 }
@@ -1730,7 +1841,7 @@ function openLightbox(src, cap) {
 }
 function closeLightbox() { $('#lightbox')?.remove(); }
 document.addEventListener('click', e => {
-  const a = e.target.closest('.step-shots a');
+  const a = e.target.closest('.step-shots a, .frc-gallery a');
   if (a) { e.preventDefault(); e.stopPropagation(); const im = a.querySelector('img'); openLightbox(a.getAttribute('href'), im?.alt); return; }
   const lb = e.target.closest('#lightbox');
   if (lb && !e.target.closest('img')) closeLightbox();

@@ -71,7 +71,7 @@ locations) for each beam, named `3in{deformation,stress,strain}.txt` and `v2{def
 python tools/fea_mesh.py "C:/Users/anson/Downloads/CF I-Beam" models/i-beam/fea
 ```
 The rig (beam, load block, supports) is generated from its SOLIDWORKS dimensions inside the script; change the
-`CONFIGS` at the top of the script if the beams change (height, wall thickness, whether the load block is modelled).
+`CONFIGS` at the top of the script if the beams change (height, flange thickness, web thickness at mid-span and at its ends — v2/v3 taper from ⅛ in to 1 in, flange and web length, whether the load block is modelled). Take the dimensions from the SOLIDWORKS `.x_t` export.
 The Deformation view also bends the model (scale slider, 1x-100x). Total Deformation is only a length per node, so
 the script fits the beam's sag curve from it and bends the beam as plane sections; exporting Directional
 Deformation (Y and Z) would let it use ANSYS's own displacement directions instead.

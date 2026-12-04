@@ -37,11 +37,15 @@ FIELDS = [('deformation', 'Total Deformation', 'mm', 1e3),
 
 ALIASES = {'safetyfactor': ['safetyfactor', 'factorofsafety']}   # file names used for the same result
 
-# beams on the site: (toolbar name, file prefix, overall height, flange/web thickness, flange length, web length,
-# load block shown); v2 and v3 were solved without the block, which is still drawn on the rig
-CONFIGS = [('v1', '3in', 3.25 * IN, 0.125 * IN, 24 * IN, 20 * IN, True),
-           ('v2', 'v2', 3.5 * IN, 0.25 * IN, 24 * IN, 20 * IN, True),
-           ('v3', 'v3', 3.5 * IN, 0.25 * IN, 28 * IN, 24 * IN, True)]
+# beams on the site, dimensions from each SOLIDWORKS export (3inibeam / ibeamv2 / ibeamv3 .x_t):
+# (toolbar name, file prefix, overall height, flange thickness, web thickness at mid-span, web thickness at its ends,
+#  flange length, web length, load block shown)
+# v2 and v3 have a tapered web: 1/8 in thick for 1 in each side of mid-span, widening in plan to 1 in at its ends.
+# v2 and v3 were solved without the block, which is still drawn on the rig
+CONFIGS = [('v1', '3in', 3.25 * IN, 0.125 * IN, 0.125 * IN, 0.125 * IN, 24 * IN, 20 * IN, True),
+           ('v2', 'v2', 3.5 * IN, 0.25 * IN, 0.125 * IN, 1.0 * IN, 24 * IN, 20 * IN, True),
+           ('v3', 'v3', 3.5 * IN, 0.25 * IN, 0.125 * IN, 1.0 * IN, 28 * IN, 24 * IN, True)]
+WEB_FLAT = 1 * IN       # half-length of the web's constant-thickness middle
 
 
 def grid(n0, u, v, lu, lv, normal):
@@ -96,15 +100,36 @@ def merge(parts):
     return np.vstack(P), np.vstack(N), np.vstack(F)
 
 
-def rig(H, T, FLANGE_L, WEB_L, block_on):
-    """Bodies for a beam of overall height H and wall thickness T: (name, mesh, body id, look)."""
+def web(z0, z1, TW, TE, WEB_L):
+    """The web: TW thick within WEB_FLAT of mid-span, tapering in plan to TE at its ends (y = CY +- WEB_L/2).
+    Built as a straight middle box and two tapered pieces so the kinks fall exactly on mesh lines."""
+    a, L = WEB_FLAT, WEB_L / 2
+    if TE == TW or L <= a:
+        return box((CX - TW / 2, CY - L, z0), (CX + TW / 2, CY + L, z1))
+    parts = [box((CX - TW / 2, CY - a, z0), (CX + TW / 2, CY + a, z1))]
+    k = (TE - TW) / (L - a)                                   # full-thickness change per metre along y
+    for s in (1, -1):
+        P, N, F = box((-TE / 2, a, z0), (TE / 2, L, z1))      # at the end width, y as distance from CY
+        t = TW + k * (P[:, 1] - a)
+        side = np.abs(N[:, 0]) > 0.5
+        N = N.copy()
+        N[side] = np.c_[N[side, 0], -0.5 * k * np.sign(N[side, 0]), np.zeros(side.sum())]
+        N[side] /= np.linalg.norm(N[side], axis=1, keepdims=True)
+        P = np.c_[CX + P[:, 0] / TE * t, CY + s * P[:, 1], P[:, 2]]
+        if s < 0: N[:, 1] *= -1; F = F[:, ::-1]               # mirrored: flip y normals and winding
+        parts.append((P, N, F))
+    return merge(parts)
+
+
+def rig(H, T, TW, TE, FLANGE_L, WEB_L, block_on):
+    """Bodies for a beam of overall height H and flange thickness T: (name, mesh, body id, look)."""
     fx, fy = FLANGE_W / 2, FLANGE_L / 2
-    beam_boxes = [((CX - fx, CY - fy, Z0), (CX + fx, CY + fy, Z0 + T)),
-                  ((CX - T / 2, CY - WEB_L / 2, Z0 + T), (CX + T / 2, CY + WEB_L / 2, Z0 + H - T)),
-                  ((CX - fx, CY - fy, Z0 + H - T), (CX + fx, CY + fy, Z0 + H))]
+    beam = merge([box((CX - fx, CY - fy, Z0), (CX + fx, CY + fy, Z0 + T)),
+                  web(Z0 + T, Z0 + H - T, TW, TE, WEB_L),
+                  box((CX - fx, CY - fy, Z0 + H - T), (CX + fx, CY + fy, Z0 + H))])
     bx, by, bz = BLOCK
     block = ((CX - bx / 2, CY - by / 2, Z0 + H), (CX + bx / 2, CY + by / 2, Z0 + H + bz))
-    bodies = [('Carbon Fiber I-Beam', merge([box(*b) for b in beam_boxes]), 0, 'beam')]
+    bodies = [('Carbon Fiber I-Beam', beam, 0, 'beam')]
     if block_on: bodies.append(('Load Block', box(*block), 1, 'steel'))
     for k, y in enumerate(SUP_Y):
         bodies.append(('Support', cylinder_x(CX - SUP_L / 2, CX + SUP_L / 2, y, SUP_Z, SUP_R), 2 + k, 'steel'))
@@ -178,7 +203,7 @@ def main(src, out):
         return [o, int(arr.size)]
 
     fields = [{'key': k, 'label': l, 'unit': u, 'scale': s, 'max': []} for k, l, u, s in FIELDS]
-    for name, tag, H, T, FL, WL, block_on in CONFIGS:
+    for name, tag, H, T, TW, TE, FL, WL, block_on in CONFIGS:
         # each result file is read on its own nodes: a field may come from a separate run of the same beam
         # (the 3 in safety factor was solved without the load block), so it is matched to the mesh by position
         runs = []
@@ -195,7 +220,7 @@ def main(src, out):
         dn, dv, db = runs[0]
         sag = sag_curve(dn[db == 0], dv[db == 0], FL)
         parts = []
-        for pname, (P, N, F), b, mat in rig(H, T, FL, WL, block_on):
+        for pname, (P, N, F), b, mat in rig(H, T, TW, TE, FL, WL, block_on):
             cols = []
             for (key, *_), r, m in zip(FIELDS, runs, vmax):
                 if r is None: cols.append(np.zeros(len(P))); continue    # field not exported

@@ -82,48 +82,30 @@ window.CONTENT = {
    "Designing a furnace for fun",
    "<span class=\"todo\">Something non-engineering: a sport, a game, a show, a skill you're learning</span>"
   ],
-  "log": [
-   {
-    "v": "V3",
-    "title": "Finished first quarter at UCLA",
-    "date": "Dec 2026",
-    "body": "<p class=\"todo\">Write 2–4 sentences in your own words: what surprised you, what you liked, what was hard.</p>",
-    "photos": [
-     "images/personal/ucla-1.jpg",
-     "images/personal/ucla-2.jpg",
-     "images/personal/ucla-3.jpg"
-    ]
-   },
-   {
-    "v": "V2",
-    "title": "Earned SOLIDWORKS CSWP",
-    "date": "Nov 2026",
-    "body": "<p class=\"todo\">Optional: a line about studying for it, or how the exam went.</p>"
-   },
-   {
-    "v": "V1",
-    "title": "Joined Bruin Racing and SAMPE",
-    "date": "Oct 2026",
-    "body": "<p>Started on the eCVT subsystem and on SAMPE's composite builds in my first weeks at UCLA.</p>"
-   }
-  ],
+  "robotics": {
+   "body": "<p>Maybe it's not so personal, but a lot of my good friends today were with me when I did FRC (<a href=\"https://www.thebluealliance.com/team/7419\" target=\"_blank\" rel=\"noopener\">team 7419, Tech Support</a>). I've been operator of the robot for a total of 131 matches, and there's almost nothing that compares to being behind the glass.</p>",
+   "photos": [
+    ["images/personal/frc-01.jpg", "California North DCMP (April 2026), Cow Palace, San Francisco, CA"],
+    ["images/personal/frc-02.jpg", "Aerospace Valley (April 2026), Eastside HS, Lancaster, CA"],
+    ["images/personal/frc-03.jpg", "Half Moon Bay (March 2026), BGCC, Half Moon Bay, CA"],
+    ["images/personal/frc-04.jpg", "Contra Costa (March 2025), Pittsburg HS, Pittsburg, CA"],
+    ["images/personal/frc-05.jpg", "San Diego (March 2025), UCSD, San Diego, CA"],
+    ["images/personal/frc-06.jpg", "Ventura County (March 2025), Port of Hueneme, Port Hueneme, CA"],
+    ["images/personal/frc-07.jpg", "Sunset Showdown (July 2024), USS Hornet, Alameda, CA"],
+    ["images/personal/frc-08.jpg", "Madtown Throwdown (November 2023), Matilda Torres HS, Madera, CA"],
+    ["images/personal/frc-09.jpg", "Capital City Classic (October 2023), Pleasant Grove HS, Elk Grove, CA"]
+   ],
+   "outro": "<p>Most of the fun experiences I had from FRC were unrelated to competition, so never put too much pressure on yourself and have some fun :D</p>"
+  },
+  "geoguessr": {
+   "snapshot": "Aug 2023",
+   "intro": "<p>I got into Geoguessr my sophomore year of high school, though not on the actual website. My friend <a href=\"https://lin.htet.win\" target=\"_blank\" rel=\"noopener\">Win</a> introduced me to <a href=\"https://geotastic.net\" target=\"_blank\" rel=\"noopener\">Geotastic</a>, a free alternative which turns out to be quite close to the original game.</p>",
+   "afterMap": "<p>I was able to find a great visualization of my guesses in location and scoring, and there's some interesting information hiding in them. Of course, the dense regions are mostly where Google has Street View coverage, but it also has some habits of mine that I've always had (like always guessing northeastern India to hedge India and Bangladesh, or always guessing Kentucky/Virginia when it's probably the eastern US).</p>",
+   "afterHist": "<p>Apparently it's just as likely that I get a 6k compared to getting no points at all...</p>"
+  },
   "likes": [
-   [
-    "Reading",
-    "<span class=\"todo\">a book</span>"
-   ],
-   [
-    "Listening",
-    "<span class=\"todo\">an artist or podcast</span>"
-   ],
-   [
-    "Doing",
-    "<span class=\"todo\">a hobby</span>"
-   ],
-   [
-    "Fuel",
-    "<span class=\"todo\">favorite food or drink</span>"
-   ]
+   ["Movies", "Project Hail Mary, The Odyssey, Interstellar, Tenet"],
+   ["Artists", "Malcolm Todd, Laufey, Rex Orange County, Phoneboy, Flight by Nothing, Paramore, INOHA, Good Kid, Ax and the Hatchetmen, Radiohead, wave to earth"]
   ]
  },
  "projects": [
@@ -339,7 +321,7 @@ window.CONTENT = {
     ],
     [
      "Design",
-     "<p>This year we're focusing on <b>FEA</b>. In past years, the team designed its I-beams mostly by heuristics and experience instead of simulation.</p><p>I'm currently working in ANSYS on how <b>ply offsets</b> (staggering where each ply starts and ends) affect the beam's strength. I started with a baseline: the stress distribution in a regular I-beam, which the ply-offset results will be compared against.</p><p>The baseline is a plain I-beam on the test rig: two supports underneath and a steel load block in the middle, run with a 3 in web (<b>v1</b>). <b>v2</b> is the next iteration: a 3.5 in tall beam with ¼ in flanges. <b>v3</b> keeps that section and lengthens the beam to 28 in, with a 24 in web that reaches past the supports. Use the <b>Deformation</b>, <b>Stress</b>, <b>Strain</b> and <b>Safety Factor</b> buttons on the model to see each result, and <b>v1</b> / <b>v2</b> / <b>v3</b> to switch beams. Hover over the model to read the value at any point.</p><p>So far, the selected ply schedule shows no delamination at <span class=\"dim\">5,000 lbf</span>, which is the load our beam failed at last year.</p><p>As more ANSYS results come in, I'll keep adding them to this page.</p>"
+     "<p>This year we're focusing on <b>FEA</b>. In past years, the team designed its I-beams mostly by heuristics and experience instead of simulation.</p><p>I'm currently working in ANSYS on how <b>ply offsets</b> (staggering where each ply starts and ends) affect the beam's strength. I started with a baseline: the stress distribution in a regular I-beam, which the ply-offset results will be compared against.</p><p>The baseline is a plain I-beam on the test rig: two supports underneath and a steel load block in the middle, run with a 3 in web (<b>v1</b>). <b>v2</b> is the next iteration: a 3.5 in tall beam with ¼ in flanges and a web that tapers from ⅛ in thick at mid-span to 1 in at its ends. <b>v3</b> keeps that section and lengthens the beam to 28 in, with a 24 in web that reaches past the supports. Use the <b>Deformation</b>, <b>Stress</b>, <b>Strain</b> and <b>Safety Factor</b> buttons on the model to see each result, and <b>v1</b> / <b>v2</b> / <b>v3</b> to switch beams. Hover over the model to read the value at any point.</p><p>So far, the selected ply schedule shows no delamination at <span class=\"dim\">5,000 lbf</span>, which is the load our beam failed at last year.</p><p>As more ANSYS results come in, I'll keep adding them to this page.</p>"
     ],
     [
      "Process",
