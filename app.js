@@ -480,7 +480,7 @@ function geotasticSection(t = {}) {
       <div class="geo-text">${t.intro || ''}</div>
       <div class="geo-tiles">${tile(fmtInt(g.games), 'ranked games')}${tile(fmtInt(g.guesses), 'guesses')}${tile(fmtInt(g.averageScore), 'average points')}${tile(Math.round(g.winRate * 100) + '%', 'win rate')}</div>
       <figure class="geo-fig">
-        <figcaption>Where I guessed <span>Click, then scroll to zoom, drag to pan</span></figcaption>
+        <figcaption>Where I guessed <span class="hint-mouse">Click, then scroll to zoom, drag to pan</span><span class="hint-touch">Pinch with two fingers to zoom and pan</span></figcaption>
         <div class="geo-map" id="geo-map"><p class="empty">Loading map…</p></div>
       </figure>
       <div class="geo-text">${t.afterMap || ''}</div>
@@ -549,7 +549,8 @@ async function mountGeoMap() {
   el.innerHTML = '';
   geoMap?.remove();   // the previous visit's map, now off the page
   // trackResize off: Leaflet's own window-resize handler kept redrawing (and erroring) after the page was left
-  const map = geoMap = window.L.map(el, { scrollWheelZoom: false, worldCopyJump: true, minZoom: 1, maxZoom: 12, zoomSnap: 0.5, trackResize: false });
+  const touch = matchMedia('(pointer: coarse)').matches;   // phones: one finger scrolls the page, two fingers move the map
+  const map = geoMap = window.L.map(el, { scrollWheelZoom: false, dragging: !touch, worldCopyJump: true, minZoom: 1, maxZoom: 12, zoomSnap: 0.5, trackResize: false });
   new ResizeObserver(() => { if (el.isConnected && el.clientWidth) map.invalidateSize(); }).observe(el);
   window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 19, className: 'geo-tiles-muted',
@@ -739,7 +740,7 @@ function notes(p) {
 /* ==================== 3D graphics ==================== */
 const gfx = $('#gfx'), canvas = $('#three');
 let renderer, scene, camera, controls, stage, running = false;
-let display = 'edges', rightMode = innerWidth > 820 ? 'notes' : null;
+let display = 'edges', rightMode = 'notes';   // phones show the notes under the 3D view
 const edgeMat = new THREE.LineBasicMaterial({ color: 0x15191e, transparent: true, opacity: 0.6 });
 const modelCache = {};
 
@@ -1561,10 +1562,18 @@ function orbit(dir) {
 /* ==================== Tab switching ==================== */
 let cur = null;
 async function open(t) {
+  if (cur !== t && innerWidth <= 820) scrollTo(0, 0);   // phones: the page scrolls, so start each tab at the top
   cur = t;
   if (t.folder) openDir = t.folder; else if (openDir) openDir = null;
   renderTabs();
-  document.querySelector(`.tab[data-tab="${t.id}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  {  // bring the active tab into view by scrolling only the tab strip (scrollIntoView also scrolled the whole page on phones)
+    const el = document.querySelector(`.tab[data-tab="${t.id}"]`), strip = $('#tabs');
+    if (el && strip) {
+      const l = el.offsetLeft - strip.offsetLeft, r = l + el.offsetWidth;
+      if (l < strip.scrollLeft) strip.scrollLeft = l;
+      else if (r > strip.scrollLeft + strip.clientWidth) strip.scrollLeft = r - strip.clientWidth;
+    }
+  }
   $('#toolbar').innerHTML = toolbar(t);
   document.title = `${t.p.doc} · Anson Ng`;
   const is3D = t.kind === 'part' || t.kind === 'assembly';
@@ -1827,6 +1836,9 @@ if (!showLoader.timer) showLoader('Loading documents...', 350 + Math.random() * 
 document.addEventListener('click', e => { const im = e.target.closest('.imgview img'); if (im) im.parentElement.classList.toggle('actual'); });
 // keyboard: rows and eyes that are <div>/<span role="button"> respond to Enter / Space
 document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('[role="button"]')) { e.preventDefault(); e.target.click(); } });
+
+// ---- phones: the notes sit under the 3D view; this button jumps to them ----
+$('#notes-jump')?.addEventListener('click', () => $('#right')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
 
 // ---- photo viewer: step screenshots open large in the foreground instead of a new tab ----
 function openLightbox(src, cap) {

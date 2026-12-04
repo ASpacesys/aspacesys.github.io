@@ -398,6 +398,7 @@ body.mode-docs .ws, body.mode-ws .docs { display: none !important; }
 @media (max-width: 820px) {
   body { grid-template-rows: 50px auto; height: auto; min-height: 100%; }
   html, body { height: auto; overflow: auto; }
+  body { overflow: visible; }   /* let the page (html) scroll, so the sticky tab bar can stick to the screen */
   .ws { grid-template-rows: 40px auto 34px; }
   .ws .tabbar { position: sticky; bottom: 0; z-index: 30; }
   .search, .top-icons, .user span { display: none; }
@@ -605,12 +606,13 @@ button.top-icon { border: 0; background: none; cursor: pointer; }
 /* loading screen now lives outside the workspace so it covers both views */
 .ws-loading { position: fixed; top: 50px; left: 0; right: 0; bottom: 0; z-index: 200; background: #fff; }
 .ws-loading.rail { background: #fff linear-gradient(90deg, #f7f8f9 44px, #e1e4e8 44px, #e1e4e8 45px, transparent 45px); }
-/* documents page without the right-hand info rail */
-.docs { grid-template-columns: 300px 1fr; }
+/* documents page without the right-hand info rail (desktop only: phones stack the nav on top) */
+@media (min-width: 821px) { .docs { grid-template-columns: 300px 1fr; } }
 /* button icons (About me, Resume page) */
 .btn svg, .chip svg { width: 16px; height: 16px; flex-shrink: 0; }
 /* bottom row: just the copyright, bottom-left */
-.docs-foot { justify-content: flex-start; padding: 0 24px; }
+.docs-foot { justify-content: flex-start; }
+@media (min-width: 821px) { .docs-foot { padding: 0 24px; } }
 
 /* photo viewer */
 .lightbox { position: fixed; inset: 0; z-index: 200; background: rgba(10, 13, 17, .86); display: flex; align-items: center; justify-content: center; padding: 48px 32px 32px; cursor: zoom-out; animation: lb-in .15s ease-out; }
@@ -714,3 +716,22 @@ button.top-icon { border: 0; background: none; cursor: pointer; }
   .geo-map { height: 320px; }
   .geo-fig figcaption { flex-direction: column; gap: 2px; }
 }
+
+/* ---------- Phones: keep everything inside the screen width ---------- */
+body { grid-template-columns: minmax(0, 1fr); }      /* a wide top bar must not stretch the page */
+.topbar { min-width: 0; overflow: hidden; }
+@media (max-width: 820px) {
+  .topbar { gap: 8px; padding: 0 10px; }
+  body.mode-ws .brand { font-size: 0; gap: 0; }     /* project pages: logo only, the doc name needs the room */
+  body.mode-ws .brand .logo { width: 43px; height: 32px; }
+  .doc-icons, .main-gray { display: none; }
+  .doc-title.big { font-size: 16px; }
+  .top-right { gap: 8px; }
+  .top-right .share { padding: 6px 11px; font-size: 13.5px; }
+}
+.notes-jump { display: none; }
+@media (max-width: 820px) {
+  .workspace:not(.no-right):not(.page-mode) .notes-jump { display: inline-flex; align-items: center; gap: 6px; position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 5; padding: 8px 16px; border: 1px solid var(--line); border-radius: 18px; background: rgba(255,255,255,.95); color: var(--ink); font-weight: 600; font-size: 13.5px; box-shadow: 0 2px 10px rgba(20,30,40,.12); }
+}
+.hint-touch { display: none; }
+@media (pointer: coarse) { .hint-mouse { display: none; } .hint-touch { display: inline; } }
