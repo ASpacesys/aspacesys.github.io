@@ -293,6 +293,7 @@ body.mode-docs .ws, body.mode-ws .docs { display: none !important; }
 .brand { display: flex; align-items: center; gap: 9px; color: var(--ink); font-size: 19px; font-weight: 600; letter-spacing: -.01em; text-decoration: none; white-space: nowrap; }
 .brand:hover { text-decoration: none; }
 .brand .mark { width: 32px; height: 32px; }
+.brand .logo { width: 54px; height: 40px; flex: none; }
 .search { position: relative; flex: 0 1 560px; margin: 0 auto; display: flex; }
 .search input { flex: 1; min-width: 0; height: 36px; padding: 0 40px 0 12px; border: 1px solid #c5cad1; border-right: 0; border-radius: 4px 0 0 4px; font: italic 14px var(--sans); color: var(--ink); background: #fff; }
 .search input:not(:placeholder-shown) { font-style: normal; }

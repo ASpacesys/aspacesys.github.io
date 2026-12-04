@@ -108,7 +108,7 @@ function renderTabs() {
 }
 
 /* ---------------- Top bar ---------------- */
-const BRAND = `<a class="brand" href="#" data-go="projects" aria-label="All documents"><span class="mark"><svg viewBox="0 0 24 24"><path d="M12 2.5 20.5 7.4v9.2L12 21.5l-8.5-4.9V7.4Z"/><path d="M3.5 7.4 12 12.3l8.5-4.9M12 12.3v9.2"/></svg></span>Anson Ng</a>`;
+const BRAND = `<a class="brand" href="#" data-go="projects" aria-label="All documents"><img class="logo" src="images/logo.png" alt="" width="54" height="40">Anson Ng</a>`;
 const USER = `<a class="user" href="#about" data-go="about"><img src="images/headshot.jpg" alt=""><span>Anson Ng</span></a>`;
 function topDocs() {
   return `${BRAND}
