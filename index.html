@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Anson Ng — Portfolio</title>
+  <meta name="description" content="Anson Ng is a materials engineering student at UCLA. Projects in composites, test rigs, mechanical design and software, shown as CAD documents.">
+  <meta property="og:title" content="Anson Ng — Portfolio">
+  <meta property="og:description" content="Materials engineering at UCLA. Composites, test rigs, mechanical design and a full FRC robot in 3D.">
+  <meta property="og:image" content="https://anson-ng.com/images/headshot.jpg">
+  <meta property="og:url" content="https://anson-ng.com/">
+  <link rel="canonical" href="https://anson-ng.com/">
+  <link rel="icon" href="images/headshot.jpg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="app.css?v=25">
+  <script type="importmap">
+    { "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    } }
+  </script>
+</head>
+<body class="mode-docs">
+
+<!-- ============ TOP BAR (documents: search · workspace: document name) ============ -->
+<header class="topbar" id="topbar"></header>
+
+<!-- ============ DOCUMENTS PAGE ============ -->
+<div class="docs" id="docs">
+  <aside class="nav" id="nav" aria-label="Navigation"></aside>
+  <main class="docs-main" id="docs-main"></main>
+  <footer class="docs-foot"><span>© 2026 Anson Ng</span></footer>
+</div>
+
+<!-- ============ DOCUMENT WORKSPACE ============ -->
+<div class="ws" id="ws">
+  <div class="toolbar" id="toolbar"></div>
+  <main class="workspace" id="workspace">
+    <nav class="lrail" id="rails-left" aria-label="Tools"></nav>
+    <aside class="left" id="left" aria-label="Feature list"></aside>
+    <section class="gfx" id="gfx">
+      <canvas id="three"></canvas>
+      <div class="gfx-page" id="page"></div>
+      <div class="cube-ctl" id="cube-ctl">
+        <button type="button" class="ca ca-up" data-orbit="up" title="Rotate up" aria-label="Rotate up"><svg viewBox="0 0 20 14"><path d="M10 1 19 13H1Z"/></svg></button>
+        <button type="button" class="ca ca-down" data-orbit="down" title="Rotate down" aria-label="Rotate down"><svg viewBox="0 0 20 14"><path d="M10 13 19 1H1Z"/></svg></button>
+        <button type="button" class="ca ca-left" data-orbit="left" title="Rotate left" aria-label="Rotate left"><svg viewBox="0 0 14 20"><path d="M1 10 13 1v18Z"/></svg></button>
+        <button type="button" class="ca ca-right" data-orbit="right" title="Rotate right" aria-label="Rotate right"><svg viewBox="0 0 14 20"><path d="M13 10 1 1v18Z"/></svg></button>
+        <canvas id="cube" width="240" height="240" aria-label="View cube"></canvas>
+        <span class="rel cube-disp"><button type="button" class="tool" data-menu="display" title="Display style"><svg class="ic" viewBox="0 0 20 20"><path d="M10 2.5 16.5 6v8L10 17.5 3.5 14V6Z" fill="#c9ced4"/><path d="M3.5 6 10 9.5 16.5 6M10 9.5v8" /></svg><svg class="caret" viewBox="0 0 10 10"><path d="M1.5 3h7L5 7.5Z" fill="currentColor" stroke="none"/></svg></button></span>
+      </div>
+      <div class="gfx-msg" id="gfx-msg" hidden></div>
+      <div class="view-toggles" id="view-toggles" role="toolbar" aria-label="View" hidden></div>
+      <div class="therm-legend" id="therm-legend" hidden></div>
+      <div class="tip" id="tip" hidden></div>
+      <button type="button" class="panel-toggle left-toggle" id="left-open" aria-label="Show feature list">☰</button>
+    </section>
+    <aside class="right" id="right" aria-label="Notes">
+      <div class="panel-head"><span id="right-title">Notes</span><button type="button" class="x" id="right-close" aria-label="Hide notes">×</button></div>
+      <div class="right-body" id="notes"></div>
+    </aside>
+    <nav class="rail" id="rail-right" aria-label="Panels"></nav>
+  </main>
+  <footer class="tabbar">
+    <button type="button" class="tab-mgr" id="tab-mgr" aria-label="All tabs" title="All tabs"><svg viewBox="0 0 20 20"><path d="M3.5 5.5h13M3.5 10h13M3.5 14.5h13"/></svg></button>
+    <div class="tabs" id="tabs" role="tablist"></div>
+  </footer>
+  <div class="tabmenu" id="tabmenu" hidden></div>
+</div>
+
+<!-- short loading screen whenever you go into or out of a document -->
+<div class="ws-loading" id="ws-loading" role="status" aria-live="polite"><div class="ws-spin"></div><p id="ws-loading-text">Loading...</p></div>
+<script>
+  // visible from the first paint; app.js hides it on a timer. Safety net in case the app fails to start:
+  setTimeout(function () { var l = document.getElementById('ws-loading'); if (l) l.hidden = true; }, 6000);
+</script>
+
+<noscript><p style="padding:20px">This site needs JavaScript.</p></noscript>
+<script src="content.js?v=52"></script>
+<script type="module" src="app.js?v=69"></script>
+</body>
+</html>
