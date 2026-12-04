@@ -673,7 +673,7 @@ button.top-icon { border: 0; background: none; cursor: pointer; }
 
 /* ---------- Geotastic snapshot (Personal page) ---------- */
 .geo { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 18px; }
-.geo-text p { margin: 0 0 14px; color: var(--ink-2); font-size: 14px; max-width: 720px; }
+.geo-text p { margin: 0 0 14px; color: var(--ink-2); font-size: 14px; }
 .geo-text:empty { display: none; }
 .geo-fig + .geo-text, .frc-gallery + .geo-text { margin-top: -4px; }
 .geo-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 18px; }
