@@ -256,7 +256,7 @@ function showDocs(view) {
       <div class="btns" style="margin:0 12px 14px"><a class="btn primary" href="${L.resume}" download="Anson_Ng_Resume.pdf">${ic('dl')}Download PDF</a><a class="btn" href="${L.resume}" target="_blank" rel="noopener">${ic('ext')}Open in new tab</a>${L.email ? `<a class="btn" href="mailto:${L.email}">${ic('mail')}Email me</a>` : ''}</div>
       <div class="resume-pages" id="resume-slot"><p class="empty">Loading resume…</p></div>`;
     renderResume($('#resume-slot'));
-  } else { main.innerHTML = listHtml(view); document.title = 'Anson Ng — Portfolio'; }
+  } else { main.innerHTML = listHtml(view); document.title = 'Anson Ng'; }
   main.scrollTop = 0;
   if (query) { const q = $('#q'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
 }
