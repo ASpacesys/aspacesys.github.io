@@ -4,6 +4,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { BUILDERS } from './models.js';
 import { loadSketch } from './sketch.js?v=3';
@@ -73,20 +74,46 @@ const I = {
   stress: '<path d="M3 8h14v4H3Z"/><path d="M5 3.5 7 8M15 3.5 13 8M5 16.5 7 12M15 16.5 13 12"/>',
   safety: '<path d="M10 2.5 16 5v4.5c0 4-2.6 6.6-6 8-3.4-1.4-6-4-6-8V5Z"/><path d="m7.3 10 2 2 3.6-4"/>',
   strain: '<path d="M6 7h8v6H6Z"/><path d="M1.5 10H5m-1.5-1.5L5 10l-1.5 1.5M18.5 10H15m1.5-1.5L15 10l1.5 1.5"/>',
+  wrench: '<path d="M12.6 3.2a4 4 0 0 0-4.9 5.1L3 13a1.8 1.8 0 0 0 2.5 2.5l4.7-4.7a4 4 0 0 0 5.1-4.9l-2.4 2.4-2.1-.6-.6-2.1Z"/>',
   thermal: '<path d="M8 3.5a2 2 0 0 1 4 0v7.7a3.8 3.8 0 1 1-4 0Z"/><path d="M10 8.5v4.5" stroke-width="2"/><circle cx="10" cy="14.3" r="1.6" fill="currentColor"/>',
 };
+const LABEL_IC = { Mechanical: 'wrench', Materials: 'asm', Software: 'app' };
+const labelIcons = p => p.labels.map(l => `<span title="${l}">${ic(LABEL_IC[l] || kindIcon(p))}</span>`).join('');
 const kindIcon = p => p.kind === 'assembly' ? 'asm' : p.kind === 'app' ? 'app' : 'part';
 const ic = (k, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 20 20">${I[k]}</svg>`;
 const FEATURE_TYPES = [['sketch', 'Sketch'], ['extrude', 'Extrude'], ['revolve', 'Revolve'], ['fillet', 'Fillet'], ['shell', 'Shell'], ['hole', 'Hole']];
 
 /* ---------------- Documents and their tabs ---------------- */
 // Each project is a document; its tabs ("elements") are listed along the bottom of the workspace.
+// A project with several CAD versions (early season vs final robot) shows one at a time in its assembly tab;
+// each version is its own derived project so it gets its own model cache entry.
+const verSel = {};
+function verP(p) {
+  if (!p.versions) return p;
+  const def = p.versions.findIndex(v => v.default);   // the version marked default opens first (else the latest)
+  const i = verSel[p.slug] ?? (def >= 0 ? def : p.versions.length - 1), v = p.versions[i];
+  return ((p._ver ??= [])[i] ??= Object.assign(Object.create(p),
+    { slug: `${p.slug}@${i}`, coverSlug: p.slug, verIdx: i, model: v.model, sketches: v.sketches ? p.sketches : [] }));
+}
+function setVer(i) {
+  if (!cur?.p?.versions || cur.p.verIdx === i) return;
+  const base = Object.getPrototypeOf(cur.p);
+  verSel[base.slug] = i;
+  TABS.forEach(t => { if (Object.getPrototypeOf(t.p) === base) t.p = verP(base); });
+  const t = cur; cur = null; open(t);
+}
 function docTabs(p) {
   const base = `doc/${p.slug}/`;
-  if (p.kind === 'assembly') return [
-    { id: base + 'asm', label: 'Master Assembly', kind: 'assembly', icon: 'asm', p },
-    ...(p.files || []).map((f, i) => ({ id: base + 'file' + (i + 1), label: f.label, kind: 'image', icon: 'img', p, file: f, folder: f.folder }))];
-  if (p.kind === 'app') return [{ id: base + 'app', label: p.doc, kind: 'app', icon: 'app', p }];
+  if (p.kind === 'assembly') { const vp = verP(p); return [
+    { id: base + 'asm', label: 'Master Assembly', kind: 'assembly', icon: 'asm', p: vp },
+    ...(p.files || []).map((f, i) => ({ id: base + 'file' + (i + 1), label: f.label, kind: 'image', icon: 'img', p: vp, file: f, folder: f.folder }))]; }
+  if (p.kind === 'app') return [{ id: base + 'app', label: p.doc, kind: 'app', icon: 'app', p },
+    // a hardware project written up as a page can still carry its CAD as a second tab
+    ...(p.model ? [{ id: base + 'asm', label: 'Master Assembly', kind: 'assembly', icon: 'asm', p }] : []),
+    // extra CAD (parts I designed) each get a tab with their own model; they share the project's notes
+    ...(p.cad || []).map(c => ({ id: base + c.id, label: c.label, kind: 'assembly', icon: 'asm',
+      p: Object.assign(Object.create(p), { slug: p.slug + '--' + c.id, model: c.model, noCover: true },
+        c.look ? { look: c.look } : {}, c.sectionOnly ? { section: true, sectionOnly: true } : {}) }))];
   return [{ id: base + 'ps', label: 'Part Studio 1', kind: 'part', icon: 'part', p },
     // imported files (renders, simulation results) show up as their own tabs, like imported images in a CAD document
     ...(p.files || []).map((f, i) => ({ id: base + 'file' + (i + 1), label: f.label, kind: 'image', icon: 'img', p, file: f, folder: f.folder }))];
@@ -128,7 +155,7 @@ function topWS(p) {
     <span class="rel"><button type="button" class="top-icon" data-menu="docmenu" title="Document menu">${ic('hamb')}</button></span>
     <div class="docname"><span class="doc-title big">${esc(p.doc)}</span><span class="main-gray">Main</span></div>
     <div class="doc-icons">
-      <span class="top-icon sm dim-txt" title="${kindLabel(p)}">${ic(kindIcon(p))}${kindLabel(p)}</span>
+      <span class="top-icon sm dim-txt" title="${kindLabel(p)}">${labelIcons(p)}${kindLabel(p)}</span>
     </div>
     <div class="top-right">
       <span class="rel"><button type="button" class="share" data-contact>Share</button></span>
@@ -137,7 +164,7 @@ function topWS(p) {
 }
 
 /* ---------------- Documents page ---------------- */
-let query = '', typeFilter = 'all', sortBy = { key: 'modified', dir: -1 };
+let query = '', typeFilter = 'all', sortBy = { key: null, dir: 1 };   // key null: keep content.js order (matches the notes doc) until a column is clicked
 const TEAMS = [...new Set(P.map(p => p.owner))];
 const LABELS = [...new Set(P.flatMap(p => p.labels))];
 const recent = () => { try { return JSON.parse(localStorage.getItem('recent') || '[]'); } catch { return []; } };
@@ -182,7 +209,7 @@ function filtered(view) {
   if (view === 'recent') { const r = recent(); list = r.map(s => P.find(p => p.slug === s)).filter(Boolean); }
   if (typeFilter !== 'all') list = list.filter(p => p.labels.includes(typeFilter));
   if (query) { const q = query.toLowerCase(); list = list.filter(p => (p.doc + ' ' + txt(p.lede) + ' ' + p.owner + ' ' + p.labels.join(' ') + ' ' + p.tools).toLowerCase().includes(q)); }
-  if (view !== 'recent') list.sort((a, b) => {
+  if (view !== 'recent' && sortBy.key) list.sort((a, b) => {
     const k = sortBy.key, x = k === 'name' ? a.doc : k === 'owner' ? a.owner : a.modified, y = k === 'name' ? b.doc : k === 'owner' ? b.owner : b.modified;
     return x < y ? -sortBy.dir : x > y ? sortBy.dir : 0;
   });
@@ -196,7 +223,7 @@ function rowsHtml(list) {
       <td><div class="nm">
         <span class="dthumb"><img src="${p.thumb}" alt="" onerror="this.remove()">${ic(kindIcon(p))}</span>
         <span><span class="dname">${esc(p.doc)}</span>
-          <span class="dkind" title="${kindLabel(p)}">${ic(kindIcon(p))}</span>
+          <span class="dkind">${labelIcons(p)}</span>
           <span class="dmain"><svg viewBox="0 0 16 16"><circle cx="8" cy="6" r="3"/><path d="M8 9v5"/></svg>Main</span>
           <span class="dsub">${esc(p.summary)}</span></span>
       </div></td>
@@ -330,7 +357,9 @@ function toolbar(t) {
   if (t.kind === 'part' || t.kind === 'assembly') {
     // view toggles float over the top-left of the 3D view, where they're easy to find
     const m = modelCache[t.p.slug];
-    view = btn(`data-act="section" aria-pressed="${!!m?.section}"`, 'section', 'Section view', 'Section');
+    view = t.p.sectionOnly || t.p.noSection ? '' : btn(`data-act="section" aria-pressed="${!!m?.section}"`, 'section', 'Section view', 'Section');
+    if (t.p.focus) view += btn(`data-act="focus" aria-pressed="${!!m?.focus}"`, 'search', `Zoom in on the ${t.p.focus.label.toLowerCase()} (locks zoom; rotate around it)`, t.p.focus.label);
+    if (t.p.versions) view += '<span class="vt-sep"></span>' + t.p.versions.map((v, i) => `<button type="button" class="tool vt-cfg" data-asm-ver="${i}" aria-pressed="${t.p.verIdx === i}" title="${esc(v.title || v.label)}"><span class="tool-label">${esc(v.label)}</span></button>`).join('');
     if (t.p.thermal) view += btn(`data-act="thermal" aria-pressed="${!!m?.thermal}"`, 'thermal', 'Temperature (ANSYS steady state)', 'Temperature');
     if (t.p.fea) {
       view = FEA_FIELDS.filter(([k]) => !m?.fea || feaHas(m, k)).map(([k, l, i]) => btn(`data-fea="${k}" aria-pressed="${m?.feaField === k}"`, i, `${l} (ANSYS static structural)`, l)).join('')
@@ -350,7 +379,8 @@ function commands(t) {
   if (t.kind === 'part' || t.kind === 'assembly') {
     c.push(['Zoom to fit', 'fit', () => frame(null)]);
     ['iso', 'front', 'top', 'right', 'back', 'left', 'bottom'].forEach(v => c.push([`View: ${v[0].toUpperCase() + v.slice(1)}`, 'iso', () => frame(v)]));
-    c.push(['Section view', 'section', toggleSection]);
+    if (!t.p.sectionOnly && !t.p.noSection) c.push(['Section view', 'section', toggleSection]);
+    if (t.p.focus) c.push([`Zoom in on the ${t.p.focus.label.toLowerCase()}`, 'search', toggleFocus]);
     [['edges', 'Shaded with edges'], ['shaded', 'Shaded'], ['wire', 'Wireframe']].forEach(([k, l]) => c.push([`Display: ${l}`, k, () => { display = k; applyDisplay(); $('#toolbar').innerHTML = toolbar(cur); }]));
   }
   if (t.kind === 'assembly') {
@@ -424,7 +454,7 @@ function aboutPage() {
       <a class="card" href="#${p.slug}">
         <div class="thumb"><img src="${p.thumb || `images/${p.slug}/cover.jpg`}" alt="" onerror="this.remove()">${ic(kindIcon(p))}</div>
         <div class="card-body">
-          <div class="card-kind">${ic(kindIcon(p))}${kindLabel(p)} · ${p.year}</div>
+          <div class="card-kind">${labelIcons(p)}${kindLabel(p)} · ${p.year}</div>
           <h3>${p.title}</h3>
           <p>${esc(p.summary)}</p>
         </div>
@@ -515,9 +545,10 @@ function mountGeoHist() {
     tip.innerHTML = hit.dataset.tip;
     tip.hidden = false;
     const wr = wrap.getBoundingClientRect(), br = (bar || hit).getBoundingClientRect();
-    const x = Math.min(Math.max(br.left + br.width / 2 - wr.left, tip.offsetWidth / 2), wr.width - tip.offsetWidth / 2);
+    const z = wr.width / wrap.offsetWidth || 1;   // screen px per CSS px (the home page is zoomed on desktop)
+    const x = Math.min(Math.max((br.left + br.width / 2 - wr.left) / z, tip.offsetWidth / 2), wrap.offsetWidth - tip.offsetWidth / 2);
     tip.style.left = x + 'px';
-    tip.style.top = Math.max(br.top - wr.top, tip.offsetHeight + 6) + 'px';   // just above the bar
+    tip.style.top = Math.max((br.top - wr.top) / z, tip.offsetHeight + 6) + 'px';   // just above the bar
   };
   wrap.addEventListener('pointermove', show);
   wrap.addEventListener('pointerdown', show);
@@ -663,9 +694,23 @@ const STEP_ART = [
   // 5 export to globe
   '<circle cx="46" cy="25" r="18"/><path d="M28 25h36M46 7c-8 10-8 26 0 36M46 7c8 10 8 26 0 36"/><path d="M46 12a6 6 0 0 1 6 6c0 4-6 10-6 10s-6-6-6-10a6 6 0 0 1 6-6Z" class="pin"/>',
 ];
+// engine dynamometer: absorber, encoder, load cell, pressure transducer, power curve
+const DYNO_ART = [
+  // engine -> chain -> hydraulic pump, valve
+  '<rect x="4" y="14" width="24" height="22" rx="3"/><circle cx="16" cy="25" r="5"/><path d="M33 19h17M33 31h17" stroke-dasharray="2.5 2.5"/><circle cx="33" cy="25" r="6"/><circle cx="52" cy="25" r="6"/><rect x="60" y="15" width="16" height="20" rx="2"/><path d="M76 25h10M84 19v12" /><path d="M81 22l6 6M87 22l-6 6" class="hot-line"/>',
+  // encoder disc with slots -> square pulses
+  '<circle cx="22" cy="25" r="16"/><circle cx="22" cy="25" r="3"/><path d="M22 10v4M22 36v4M7 25h4M33 25h4M11.4 14.4l2.8 2.8M29.8 32.8l2.8 2.8M11.4 35.6l2.8-2.8M29.8 17.2l2.8-2.8"/><path d="M44 33h6v-14h6v14h6v-14h6v14h6v-14h6v14h4" class="hot-line"/>',
+  // load cell beam with strain gauge, force arrow, ADC chip
+  '<path d="M6 34h10V22h44v12" /><rect x="16" y="22" width="44" height="10" rx="1"/><rect x="31" y="24.5" width="14" height="5" class="hot"/><path d="M52 4v13M48 13l4 5 4-5"/><rect x="70" y="18" width="16" height="16" rx="1.5"/><path d="M73 18v-3M78 18v-3M83 18v-3M73 34v3M78 34v3M83 34v3M45 27h25" stroke-dasharray="2 2"/>',
+  // pressure gauge
+  '<circle cx="46" cy="25" r="18"/><path d="M33 34a16 16 0 0 1 26 0" stroke-dasharray="1.5 3"/><path d="M46 25 57 15" class="hot-line"/><circle cx="46" cy="25" r="2.4" class="hot"/><path d="M40 43h12v4H40z"/>',
+  // torque and power curves with a peak
+  '<path d="M8 6v38h80"/><path d="M10 34C26 14 44 10 58 14s20 10 28 16" stroke-dasharray="3 2.5"/><path d="M10 40C30 30 44 14 56 12s22 6 30 14" class="hot-line"/><circle cx="56" cy="12" r="2.6" class="hot"/>',
+];
+const STEP_ARTS = { dyno: DYNO_ART };
 function appPanel(p) {
   const a = p.app;
-  return `<div class="panel-head">Pipeline <span class="count">(${a.steps.length})</span></div>
+  return `<div class="panel-head">${esc(a.panel || 'Pipeline')} <span class="count">(${a.steps.length})</span></div>
     <div class="panel-scroll">
       <ul class="flist">
         ${a.steps.map(([h], i) => `<li><button type="button" class="fi" data-step="${i}">${ic(FEATURE_TYPES[i % FEATURE_TYPES.length][0], 'ic-feat')}<span class="lbl">${esc(h)}</span><span class="meta">Step ${i + 1}</span></button></li>`).join('')}
@@ -673,9 +718,8 @@ function appPanel(p) {
     </div>`;
 }
 function appPage(p) {
-  const a = p.app;
-  return `<div class="doc app">
-    <header class="app-head">
+  const a = p.app, art = STEP_ARTS[p.slug] || STEP_ART;
+  const head = a.repo ? `
       <div class="app-ic">${ic('app')}</div>
       <div class="app-title">
         <span class="app-repo"><a href="https://github.com/${a.repo}" target="_blank" rel="noopener">${esc(a.repo.split('/')[0])} / <b>${esc(a.repo.split('/')[1])}</b></a></span>
@@ -684,17 +728,28 @@ function appPage(p) {
       <div class="btns" style="margin:0">
         <a class="btn primary" href="${a.colab}" target="_blank" rel="noopener">${ic('play')}Open in Colab</a>
         <a class="btn" href="https://github.com/${a.repo}" target="_blank" rel="noopener">${ic('gh')}GitHub</a>
+      </div>` : `
+      <div class="app-ic">${ic('asm')}</div>
+      <div class="app-title">
+        <span class="app-repo">${esc(a.org)} / <b>${esc(p.title)}</b></span>
+        <span class="app-meta">${(a.meta || []).map(m => `<span>${esc(m)}</span>`).join('')}</span>
       </div>
+      ${p.model ? `<div class="btns" style="margin:0"><button type="button" class="btn primary" data-tab="doc/${p.slug}/asm">${ic('asm')}Open 3D assembly</button></div>` : ''}`;
+  return `<div class="doc app">
+    <header class="app-head">${head}
     </header>
     <p class="app-lede">${p.lede}</p>
+    ${a.contrib ? `<div class="app-contrib"><h3>My part</h3><ul>${a.contrib.map(c => `<li>${esc(c)}</li>`).join('')}</ul></div>` : ''}
+    ${a.demo ? `<figure class="demo"><video controls playsinline preload="none" poster="${a.demo.poster}"><source src="${a.demo.video}" type="video/mp4"></video><figcaption>${esc(a.demo.caption)}</figcaption></figure>` : ''}
 
-    <div class="sec-title"><h2>How it works</h2><span>${a.steps.length} steps</span></div>
+    <div class="sec-title"><h2>${esc(a.stepsTitle || 'How it works')}</h2><span>${a.steps.length} steps</span></div>
     <svg width="0" height="0" style="position:absolute"><defs><linearGradient id="hm" x1="0" x2="1"><stop offset="0" stop-color="#3c8fe0"/><stop offset=".45" stop-color="#f5c43a"/><stop offset=".6" stop-color="#e0402f"/><stop offset=".75" stop-color="#f5c43a"/><stop offset="1" stop-color="#3c8fe0"/></linearGradient></defs></svg>
-    <ol class="pipeline">${a.steps.map(([h, b, shots], i) => `
+    <ol class="pipeline">${a.steps.map(([h, b, shots, code], i) => `
       <li id="step-${i}">
-        <svg class="step-art" viewBox="0 0 92 50">${STEP_ART[i] || ''}</svg>
-        <div><span class="step-n">Step ${i + 1}</span><h3>${esc(h)}</h3><p>${esc(b)}</p></div>
-        ${shots ? `<div class="step-shots">${shots.map(([src, cap]) => `<figure><a href="${src}" title="View larger"><img src="${src}" alt="${esc(cap)}" loading="lazy"></a><figcaption>${esc(cap)}</figcaption></figure>`).join('')}</div>` : ''}
+        <svg class="step-art" viewBox="0 0 92 50">${art[i] || ''}</svg>
+        <div><span class="step-n">Step ${i + 1}</span><h3>${esc(h)}</h3><p>${b}</p></div>
+        ${shots ? `<div class="step-shots">${shots.map(([src, cap, wide]) => `<figure${wide ? ' class="wide"' : ''}><a href="${src}" title="View larger"><img src="${src}" alt="${esc(cap)}" loading="lazy"></a><figcaption>${esc(cap)}</figcaption></figure>`).join('')}</div>` : ''}
+        ${code ? `<details class="step-code"><summary>${ic('nb')}<span>${esc(code[0])}</span></summary><pre><code>${esc(code[1])}</code></pre></details>` : ''}
       </li>`).join('')}
     </ol>
   </div>`;
@@ -707,6 +762,7 @@ function loadRepoStats(p) {
     if (!m || !repoStats) return;
     m.innerHTML = `<span>${ic('star')}${repoStats.stargazers_count} stars</span><span>${ic('nb')}${esc(repoStats.language || 'Jupyter Notebook')}</span><span>${esc(repoStats.license?.spdx_id || 'MIT')} license</span><span>Updated ${new Date(repoStats.pushed_at).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })}</span>`;
   };
+  if (!p.app.repo) return;
   if (repoStats) return show();
   fetch('https://api.github.com/repos/' + p.app.repo).then(r => r.ok ? r.json() : null).then(j => { repoStats = j; show(); }).catch(() => {});
 }
@@ -727,13 +783,27 @@ function bom(p) {
 }
 
 /* ---------------- Notes (right panel) ---------------- */
+const noteTab = {};   // selected notes tab per project
 function notes(p) {
   const m = p.metrics.length ? `<div class="measures">${p.metrics.map(([v, k]) => `<div class="measure"><b>${esc(v)}</b><span>${esc(k)}</span></div>`).join('')}</div>` : '';
-  return `${p.noCover ? "" : `<img class="cover" src="images/${p.slug}/cover.jpg" alt="" onerror="this.remove()">`}
+  const head = `${p.noCover ? "" : `<img class="cover" src="images/${p.coverSlug || p.slug}/cover.jpg" alt="" onerror="this.remove()">`}
     <h1>${p.title}</h1>
     <p class="lede">${p.lede}</p>
     <table class="props"><tr><th>Role</th><td>${p.role}</td></tr><tr><th>Date</th><td>${p.when}</td></tr><tr><th>Tools</th><td>${p.tools}</td></tr>${p.skills ? `<tr><th>Skills</th><td>${p.skills}</td></tr>` : ''}</table>
     ${m}
+    ${p.overviewHtml || ''}
+    ${p.overviewFig ? `<figure class="nfig"><a href="${p.overviewFig.src}"><img src="${p.overviewFig.src}" alt="${esc(p.overviewFig.caption)}" loading="lazy"></a><figcaption>${esc(p.overviewFig.caption)}</figcaption></figure>` : ''}`;
+  if (p.sections?.length) {
+    // sections are folder tabs down the left edge of the notes; Overview holds the header
+    const key = p.coverSlug || p.slug, sel = noteTab[key] ?? -1;
+    const tabs = [['Overview', -1], ...p.sections.map(([h], i) => [txt(h), i])];
+    return `<div class="nfold">
+      <div class="nfold-tabs" role="tablist" aria-label="Notes sections">${tabs.map(([l, i]) =>
+        `<button type="button" role="tab" class="nfold-tab" data-ntab="${i}" aria-selected="${i === sel}">${esc(l)}</button>`).join('')}</div>
+      <div class="nfold-page" role="tabpanel">${sel < 0 ? head : `<h2 id="sec-${sel}">${p.sections[sel][0]}</h2>${p.sections[sel][1]}`}</div>
+    </div>`;
+  }
+  return `${head}
     ${p.sections.map(([h, b], i) => `<h2 id="sec-${i}">${h}</h2>${b}`).join('')}`;
 }
 
@@ -819,7 +889,7 @@ async function getModel(p) {
   if (p.fea) {
     msg('Loading assembly…');
     var fea = await loadFea(p.fea);
-    ({ root, meta } = feaRoot(fea, 0));
+    ({ root, meta } = feaRoot(fea, fea.configs.length - 1));   // opens on the latest beam (v3)
     const b = new THREE.Box3().setFromObject(root);
     root.position.sub(b.getCenter(new THREE.Vector3()));
   } else if (p.model) {
@@ -855,6 +925,7 @@ async function getModel(p) {
     o.userData.base = o.material.emissive ? o.material.emissive.getHex() : 0;
     meshes.push(o);
   });
+  if (Object.hasOwn(p, 'look') && LOOKS[p.look]) applyLook(LOOKS[p.look], meshes, edgeObjs);
   const sketches = (await Promise.all(skLoads)).map((g, i) => {
     if (!g) return null;
     const o = sketchObject(g, p.sketches[i].plane, p.sketches[i].scale ?? 0.0254);
@@ -862,7 +933,51 @@ async function getModel(p) {
     return o;
   });
   return (modelCache[p.slug] = { root, meshes, meta, edgeObjs, edges: edgeObjs.length > 0, hidden: null, isoTop: 'all', sketches,
-    ...(p.fea ? { fea, feaCfg: 0, feaField: null, feaScale: 25 } : {}) });
+    ...(p.fea ? { fea, feaCfg: fea.configs.length - 1, feaField: 'deformation', feaScale: 25 } : {}) });
+}
+// Realistic materials for an assembly, picked by part name (and, inside one imported part, by its CAD color).
+// Metals need reflections, so a model with a look also gets a studio environment while it is on screen.
+const MAT = {
+  alu: [0xc9ccd0, 0.85, 0.38], cast: [0xa7aaae, 0.7, 0.55], steel: [0x8d9298, 0.9, 0.32], darksteel: [0x4a4e54, 0.8, 0.45],
+  black: [0x1b1c1f, 0.15, 0.55], blackplastic: [0x222326, 0.05, 0.6], plate: [0x2a2c30, 0.45, 0.5], blue: [0x24407a, 0.2, 0.45],
+  rubber: [0x151515, 0, 0.85], brass: [0xc9a25a, 0.85, 0.35], zinc: [0xd8c36a, 0.8, 0.35], yellow: [0xe2b31c, 0.1, 0.5], red: [0x9e2a22, 0.1, 0.5],
+};
+const DYNO_ENGINE = { '000000': 'black', a3bee9: 'black', '86a3e6': 'black', c89e66: 'blackplastic', ecc298: 'blackplastic', b3dced: 'black',
+  aaaaaa: 'cast', cbcbcb: 'cast', aaaacb: 'cast', f3f3f3: 'cast', '7c7c7c': 'darksteel', e7e7e7: 'alu', e9e9e9: 'alu', ffffff: 'steel',
+  ffcb00: 'yellow', e7aa00: 'yellow', d06965: 'red' };
+const LOOKS = {
+  dyno: {
+    noEdges: name => name === 'Engine',      // the engine is an imported mesh: its edge lines read as shattered triangles
+    mat(name, hex) {
+      if (name === 'Engine') return DYNO_ENGINE[hex] || 'darksteel';
+      if (/Frame|Base plate/.test(name)) return 'plate';
+      if (/Casters/.test(name)) return 'rubber';
+      if (/shaft bearings/i.test(name)) return hex === 'f3f3f3' ? 'steel' : 'blue';
+      if (/Primary Bearing|shaft|Shaft|Post|Key|Spacers|Bushing|Roller|Sleeve|Retention/.test(name)) return 'steel';
+      if (/Chain sprockets/.test(name)) return 'darksteel';
+      if (/Hydraulic fittings/.test(name)) return 'brass';
+      if (/Zinc Yellow/.test(name)) return 'zinc';
+      if (/Rotary encoder/.test(name)) return 'black';
+      if (/^24-E603-0(2[4-9]|3\d)|^24-E603-1$/.test(name)) return 'darksteel';
+      return 'alu';
+    },
+  },
+};
+function applyLook(look, meshes, edgeObjs) {
+  const nameOf = o => { let q = o, n = ''; while (q && !n) { n = q.userData?.name || ''; q = q.parent; } return n; };
+  meshes.forEach(o => {
+    const name = nameOf(o), [c, metal, rough] = MAT[look.mat(name, o.material.color.getHexString())];
+    o.material.color.setHex(c); o.material.metalness = metal; o.material.roughness = rough;
+    o.material.map = null; o.material.vertexColors = false; o.material.needsUpdate = true;
+    if (look.noEdges(name)) o.userData.noEdges = true;
+  });
+  for (let i = edgeObjs.length - 1; i >= 0; i--) if (look.noEdges(edgeObjs[i].userData.name)) { edgeObjs[i].removeFromParent(); edgeObjs.splice(i, 1); }
+}
+let studioEnv = null;
+function setEnvironment(on) {
+  if (on && !studioEnv) studioEnv = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environment = on ? studioEnv : null;
+  scene.environmentIntensity = 0.55;
 }
 // Edge lines are built a few meshes per frame so big assemblies show up (shaded) immediately
 function buildEdges(m) {
@@ -977,8 +1092,24 @@ function buildCaps(m) {
     m.root.add(cap); m.caps.push(cap);
   });
 }
+// ---- focus: zoom in on one area (e.g. the load cell), lock zoom/pan, and orbit around it ----
+function focusBox(m, f) {
+  const box = new THREE.Box3(), want = new Set(f.parts);
+  m.root.updateMatrixWorld(true);
+  m.meshes.forEach(o => { let q = o, n = ''; while (q && !n) { n = q.userData?.name || ''; q = q.parent; } if (want.has(n)) box.expandByObject(o); });
+  if (box.isEmpty()) return visibleBox();
+  const c = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3()).multiplyScalar((f.pad ?? 1.6) / 2);
+  return new THREE.Box3(c.clone().sub(sz), c.clone().add(sz));
+}
+function setFocusControls(m) { controls.enableZoom = controls.enablePan = !m?.focus; }
+function toggleFocus() {
+  const m = cur?.p?.focus && modelCache[cur.p.slug]; if (!m) return;
+  m.focus = !m.focus; setFocusControls(m);
+  $('#toolbar').innerHTML = toolbar(cur);
+  frame(m.focus ? 'focus' : null);
+}
 function toggleSection() {
-  const m = cur?.p && modelCache[cur.p.slug]; if (!m) return;
+  const m = cur?.p && modelCache[cur.p.slug]; if (!m || cur.p.sectionOnly || cur.p.noSection) return;
   m.section = !m.section; applySection(m);
   $('#toolbar').innerHTML = toolbar(cur);
   frame(null);                                   // re-center the orbit on the cut / full model
@@ -1082,6 +1213,8 @@ async function toggleThermal() {
 const FEA = { ch: { value: 0 } };
 const FEA_FIELDS = [['deformation', 'Deformation', 'deform'], ['stress', 'Stress', 'stress'], ['strain', 'Strain', 'strain'], ['safetyfactor', 'Safety Factor', 'safety']];
 const FEA_LOW_BAD = new Set(['safetyfactor']);          // coloured like ANSYS: red where the value is low
+// the load block only has results in v1, so it keeps its steel look in every field and beam
+const FEA_PLAIN = new Set(['Load Block']);
 const feaHas = (m, key) => m.fea.fields[FEA_FIELDS.findIndex(x => x[0] === key)]?.max[m.feaCfg] != null;
 const FEA_LOOK = { beam: { color: 0x34373d, roughness: 0.45, metalness: 0.15 }, steel: { color: 0xb9bfc7, roughness: 0.35, metalness: 0.55 } };
 function feaMaterial() {
@@ -1198,8 +1331,9 @@ function applyFea(m) {
   if (on) FEA.ch.value = FEA_FIELDS.findIndex(x => x[0] === m.feaField);
   m.meshes.forEach(o => {
     o.userData.baseMat ??= o.material;
-    if (on) o.userData.feaMat ??= feaMaterial();
-    o.material = on ? o.userData.feaMat : o.userData.baseMat;
+    const plain = !on || FEA_PLAIN.has(o.userData.name);
+    if (!plain) o.userData.feaMat ??= feaMaterial();
+    o.material = plain ? o.userData.baseMat : o.userData.feaMat;
   });
   applyDisplay();
   const lg = $('#therm-legend');
@@ -1254,8 +1388,9 @@ function visibleBox() {
 }
 function frame(dirName, instant) {
   if (!cur?.p || !modelCache[cur.p.slug]) return;
-  const sphere = visibleBox().getBoundingSphere(new THREE.Sphere());
-  const dirVec = dirName === 'iso' && cur.p.isoDir ? cur.p.isoDir : DIRS[dirName];
+  const fm = modelCache[cur.p.slug];
+  const sphere = (fm.focus ? focusBox(fm, cur.p.focus) : visibleBox()).getBoundingSphere(new THREE.Sphere());
+  const dirVec = dirName === 'focus' ? (cur.p.focus?.dir || DIRS.iso) : dirName === 'iso' && cur.p.isoDir ? cur.p.isoDir : DIRS[dirName];
   const dir = dirName ? new THREE.Vector3(...dirVec).normalize() : camera.position.clone().sub(controls.target).normalize();
   if (Math.abs(dir.y) > 0.999) dir.z += 0.0001;
   const fov = THREE.MathUtils.degToRad(camera.fov);
@@ -1396,7 +1531,7 @@ function initPicking() {
       const meta = m.meta && instMeta(hit.object, hit.instanceId);
       tip.innerHTML = meta ? `${esc(meta.name || 'Part')}<small>${esc(m.meta[meta.top]?.name || '')}</small>` : `${txt(cur.p.title)}`;
       if (m.thermal && m.therm) tip.innerHTML += `<small class="tip-temp">≈ ${Math.round(thermSample(m, hit.point, hit.object)).toLocaleString()} °C</small>`;
-      if (m.feaField) tip.innerHTML += `<small class="tip-temp">≈ ${feaSample(m, hit)}</small>`;
+      if (m.feaField && !FEA_PLAIN.has(hit.object.userData.name)) tip.innerHTML += `<small class="tip-temp">≈ ${feaSample(m, hit)}</small>`;
       const g = gfx.getBoundingClientRect();
       tip.style.left = Math.min(e.clientX - g.left + 14, g.width - 240) + 'px'; tip.style.top = (e.clientY - g.top + 16) + 'px';
       tip.hidden = false;
@@ -1424,7 +1559,7 @@ function initPicking() {
     ptr.set((e.clientX - b.left) / b.width * 2 - 1, -(e.clientY - b.top) / b.height * 2 + 1);
     ray.setFromCamera(ptr, camera);
     const hit = m.root.visible && ray.intersectObjects(m.meshes.filter(o => o.visible), false)[0];
-    orb = { x: e.clientX, y: e.clientY, pivot: hit ? hit.point.clone() : controls.target.clone() };
+    orb = { x: e.clientX, y: e.clientY, pivot: hit && !m.focus ? hit.point.clone() : controls.target.clone() };   // focus mode always turns about the focus
     tween = null;
   });
   canvas.addEventListener('pointermove', e => {
@@ -1583,6 +1718,7 @@ async function open(t) {
   ws.classList.toggle('no-right', !hasNotes || !rightMode);
   ws.classList.toggle('page-mode', !is3D);
   ws.classList.toggle('app-mode', t.kind === 'app' || t.kind === 'image');
+  ws.classList.toggle('no-panel', t.kind === 'app');            // written-up projects (camera pose, dyno): no left column at all
   $('#rails-left').innerHTML = leftRail(t);
   $('#rail-right').innerHTML = rightRail(t);
   $('#page').hidden = is3D;
@@ -1606,7 +1742,7 @@ async function open(t) {
     setRight(rightMode);
   }
   else if (t.kind === 'app') {
-    $('#left').innerHTML = appPanel(t.p);
+    $('#left').innerHTML = '';                 // app pages have no left column (see .no-panel)
     $('#page').innerHTML = appPage(t.p);
     $('#page').scrollTop = 0;
     setRight(rightMode);
@@ -1626,6 +1762,7 @@ async function open(t) {
   if (cur !== t) return;
   msg('');
   stage.add(m.root);
+  setEnvironment(Object.hasOwn(t.p, 'look') && !!LOOKS[t.p.look]);
   if (t.kind === 'assembly') {
     $('#left').innerHTML = instancePanel(t.p, m.meta);
     if (rightMode === 'bom') setRight('bom');
@@ -1633,8 +1770,9 @@ async function open(t) {
     $('#left').innerHTML = featurePanel(t.p, m.meta);
   }
   applyDisplay();
-  if (m.section === undefined) m.section = !!t.p.section;
+  if (m.section === undefined || t.p.sectionOnly || t.p.noSection) m.section = !!t.p.section && !t.p.noSection;   // section-only models can't be toggled out of it
   applySection(m);
+  setFocusControls(m);
   if (m.thermal) applyThermal(m);
   if (m.feaField) applyFea(m);
   $('#toolbar').innerHTML = toolbar(t);
@@ -1665,9 +1803,10 @@ function wipTip(x, y) {
   if (!t) { t = document.createElement('div'); t.id = 'wip-tip'; t.className = 'wip-tip'; t.setAttribute('role', 'status'); document.body.append(t); }
   t.textContent = 'This page is still undergoing changes. Check back later!';
   t.hidden = false;
+  const z = parseFloat(getComputedStyle(document.body).zoom) || 1;   // home page is zoomed to 110% on desktop
   const r = t.getBoundingClientRect();
-  t.style.left = Math.max(8, Math.min(x + 14, innerWidth - r.width - 8)) + 'px';
-  t.style.top = Math.max(8, Math.min(y + 16, innerHeight - r.height - 8)) + 'px';
+  t.style.left = Math.max(8, Math.min(x + 14, innerWidth - r.width - 8)) / z + 'px';
+  t.style.top = Math.max(8, Math.min(y + 16, innerHeight - r.height - 8)) / z + 'px';
   t.classList.remove('show'); void t.offsetWidth; t.classList.add('show');
   clearTimeout(wipTip.timer);
   wipTip.timer = setTimeout(() => t.classList.remove('show'), 2400);
@@ -1680,7 +1819,7 @@ document.addEventListener('click', e => {
   wipTip(e.clientX, e.clientY);
 }, true);
 document.addEventListener('click', e => {
-  const el = e.target.closest('[data-copy-text],[data-dir],[data-fea],[data-fea-cfg],[data-eye],[data-vis],[data-cmd],[data-right],[data-orbit],[data-tab],[data-act],[data-view],[data-display],[data-menu],[data-sec],[data-step],[data-ver],[data-inst],[data-toggle],[data-expand],[data-go],[data-doc],[data-doc-link],[data-navgroup],[data-dm],[data-sort],[data-type],[data-contact],[data-href],[data-copy]');
+  const el = e.target.closest('[data-copy-text],[data-dir],[data-fea],[data-fea-cfg],[data-asm-ver],[data-eye],[data-vis],[data-cmd],[data-right],[data-orbit],[data-tab],[data-act],[data-view],[data-display],[data-menu],[data-sec],[data-ntab],[data-step],[data-ver],[data-inst],[data-toggle],[data-expand],[data-go],[data-doc],[data-doc-link],[data-navgroup],[data-dm],[data-sort],[data-type],[data-contact],[data-href],[data-copy]');
   // close menus on any outside click
   if (!e.target.closest('.menu') && !e.target.closest('.toolsearch')) document.querySelectorAll('.menu').forEach(m => m.remove());
   if (!e.target.closest('#tabmenu,#tab-mgr')) $('#tabmenu').hidden = true;
@@ -1695,7 +1834,10 @@ document.addEventListener('click', e => {
     return;
   }
   if (d.dir !== undefined) { openDir = d.dir || null; renderTabs(); return; }
-  if (d.tab) { location.hash = d.tab; $('#tabmenu').hidden = true; return; }
+  if (d.tab) {
+    if (d.focus) pendingAsm = () => { const m = modelCache[cur.p.slug]; if (m && !m.focus) toggleFocus(); };
+    location.hash = d.tab; $('#tabmenu').hidden = true; return;
+  }
   if (d.go !== undefined) { e.preventDefault(); const h = d.go === 'projects' ? '' : d.go; if (location.hash.slice(1) === h) route(); else location.hash = h; return; }
   if (d.docLink) { e.preventDefault(); location.hash = 'doc/' + d.docLink; return; }
   if (d.doc) { location.hash = 'doc/' + d.doc; return; }
@@ -1765,6 +1907,7 @@ document.addEventListener('click', e => {
   if (d.right) return setRight(rightMode === d.right ? null : d.right);
   if (d.act === 'collapse-all') { document.querySelectorAll('#left li[aria-expanded="true"]').forEach(li => { li.setAttribute('aria-expanded', 'false'); li.querySelector(':scope > .fi')?.setAttribute('aria-expanded', 'false'); }); return; }
   if (d.act === 'section') return toggleSection();
+  if (d.act === 'focus') return toggleFocus();
   if (d.act === 'thermal') return toggleThermal();
   if (d.act === 'img-zoom') { $('.imgview')?.classList.toggle('actual'); return; }
   if (d.act === 'toggle-left') {
@@ -1776,6 +1919,8 @@ document.addEventListener('click', e => {
   if (d.orbit) return orbit(d.orbit);
   if (d.fea) return toggleFea(d.fea);
   if (d.feaCfg !== undefined) return setFeaCfg(+d.feaCfg);
+  if (d.ntab !== undefined) return setNoteTab(+d.ntab);
+  if (d.asmVer !== undefined) return setVer(+d.asmVer);
 });
 function setRight(mode) {
   rightMode = mode;
@@ -1784,11 +1929,56 @@ function setRight(mode) {
   if (ok && mode) {
     $('#right-title').textContent = mode === 'bom' ? 'Bill of materials' : 'Notes';
     $('#notes').innerHTML = mode === 'bom' ? bom(cur.p) : notes(cur.p);
+    initCarousels($('#notes'));
   }
   document.querySelectorAll('[data-right]').forEach(b => b.setAttribute('aria-pressed', b.dataset.right === mode));
   setTimeout(resize, 0);
 }
+function setNoteTab(i) {
+  noteTab[cur.p.coverSlug || cur.p.slug] = i;
+  if (rightMode !== 'notes') return setRight('notes');
+  $('#notes').innerHTML = notes(cur.p);
+  initCarousels($('#notes'));
+  $('#notes').scrollTop = 0;
+}
+// ---- photo carousel in the notes: one photo at a time with its caption, looping forever ----
+// The track holds [last, ...photos, first]; after sliding onto a copy it jumps to the real photo with no animation.
+function initCarousels(root) {
+  root.querySelectorAll('.ncar:not([data-ready])').forEach(car => {
+    car.dataset.ready = '1';
+    const track = car.querySelector('.ncar-track'), slides = [...track.children], n = slides.length;
+    if (n < 2) return;
+    track.prepend(slides[n - 1].cloneNode(true)); track.append(slides[0].cloneNode(true));
+    [track.firstElementChild, track.lastElementChild].forEach(c => { c.setAttribute('aria-hidden', 'true'); c.querySelectorAll('a').forEach(a => a.tabIndex = -1); });
+    car.insertAdjacentHTML('beforeend', `<button type="button" class="ncar-btn prev" aria-label="Previous photo">‹</button>
+      <button type="button" class="ncar-btn next" aria-label="Next photo">›</button>
+      <div class="ncar-dots">${slides.map((_, i) => `<button type="button" aria-label="Photo ${i + 1}"></button>`).join('')}</div>`);
+    const dots = [...car.querySelectorAll('.ncar-dots button')];
+    let idx = 1, busy = false;
+    const place = anim => { track.style.transition = anim ? 'transform .45s ease' : 'none'; track.style.transform = `translateX(${-idx * 100}%)`; };
+    const mark = () => dots.forEach((d, i) => d.setAttribute('aria-current', i === (idx - 1 + n) % n));
+    const settle = () => {
+      if (!busy) return;
+      if (idx === 0) idx = n; else if (idx === n + 1) idx = 1;
+      place(false); busy = false;
+    };
+    const go = i => { if (busy) return; busy = true; idx = i; place(true); mark(); setTimeout(settle, 600); };   // the timer covers a hidden panel, where transitionend never fires
+    track.addEventListener('transitionend', e => { if (e.target === track) settle(); });
+    car.querySelector('.prev').onclick = () => go(idx - 1);
+    car.querySelector('.next').onclick = () => go(idx + 1);
+    dots.forEach((d, i) => d.onclick = () => go(i + 1));
+    let x0 = null;                                        // swipe on touch screens
+    track.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') x0 = e.clientX; });
+    track.addEventListener('pointerup', e => { if (x0 === null) return; const dx = e.clientX - x0; x0 = null; if (Math.abs(dx) > 40) go(idx + (dx < 0 ? 1 : -1)); });
+    let hold = false;                                     // auto-advance, paused while the pointer or focus is on it
+    car.addEventListener('pointerenter', () => hold = true); car.addEventListener('pointerleave', () => hold = false);
+    car.addEventListener('focusin', () => hold = true); car.addEventListener('focusout', () => hold = false);
+    const timer = setInterval(() => { if (!car.isConnected) return clearInterval(timer); if (!hold && !document.hidden) go(idx + 1); }, 4500);
+    place(false); mark();
+  });
+}
 function jumpSec(i) {
+  if (cur?.p?.sections?.length) { setNoteTab(+i); return; }
   const h = $('#sec-' + i);
   if (h) { h.scrollIntoView({ behavior: 'smooth', block: 'start' }); h.classList.add('flash'); setTimeout(() => h.classList.remove('flash'), 1200); }
 }
@@ -1853,7 +2043,7 @@ function openLightbox(src, cap) {
 }
 function closeLightbox() { $('#lightbox')?.remove(); }
 document.addEventListener('click', e => {
-  const a = e.target.closest('.step-shots a, .frc-gallery a');
+  const a = e.target.closest('.step-shots a, .frc-gallery a, .nfig a');
   if (a) { e.preventDefault(); e.stopPropagation(); const im = a.querySelector('img'); openLightbox(a.getAttribute('href'), im?.alt); return; }
   const lb = e.target.closest('#lightbox');
   if (lb && !e.target.closest('img')) closeLightbox();
