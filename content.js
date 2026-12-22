@@ -30,7 +30,7 @@ window.CONTENT = {
  "links": {
   "linkedin": "https://www.linkedin.com/in/anson-p-ng",
   "github": "https://github.com/ASpacesys",
-  "resume": "resume.pdf?v=7",
+  "resume": "resume.pdf?v=8",
   "email": "ansonng@g.ucla.edu"
  },
  "experience": [
