@@ -9,7 +9,7 @@ box, in GLB coordinates, plus a JSON sidecar with the box, size and temperature 
 samples it per pixel (app.js, "temperature view"), so big flat faces still shade smoothly.
 
 usage (needs numpy + scipy):
-  python tools/thermal_grid.py "C:/Users/anson/Downloads/ERF/file2.txt" models/furnace/furnace.glb models/furnace/thermal
+  python tools/thermal_grid.py "C:/Users/anson/Downloads/ERF/sideheating2temperature.txt" models/furnace/furnace.glb models/furnace/thermal [cell_m]
 """
 import json, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -23,7 +23,9 @@ K = 8           # neighbours for inverse-distance weighting
 SIGMA = 0.7     # grid cells of smoothing (hides the mesh as blotches on big flat faces)
 
 
-def main(src, glb, out):
+def main(src, glb, out, cell=None):
+    global CELL
+    if cell: CELL = float(cell)
     d = np.loadtxt(src, skiprows=1, encoding='latin-1')
     P, T = d[:, 1:4], d[:, 4]
     tmin, tmax = float(T.min()), float(T.max())
@@ -56,4 +58,4 @@ def main(src, glb, out):
 
 
 if __name__ == '__main__':
-    main(*sys.argv[1:4])
+    main(*sys.argv[1:5])

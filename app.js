@@ -748,7 +748,7 @@ function appPage(p) {
       <li id="step-${i}">
         <svg class="step-art" viewBox="0 0 92 50">${art[i] || ''}</svg>
         <div><span class="step-n">Step ${i + 1}</span><h3>${esc(h)}</h3><p>${b}</p></div>
-        ${shots ? `<div class="step-shots">${shots.map(([src, cap, wide]) => `<figure${wide ? ' class="wide"' : ''}><a href="${src}" title="View larger"><img src="${src}" alt="${esc(cap)}" loading="lazy"></a><figcaption>${esc(cap)}</figcaption></figure>`).join('')}</div>` : ''}
+        ${shots ? `<div class="step-shots">${shots.map(([src, cap, wide, alt]) => `<figure${wide ? ' class="wide"' : ''}><a href="${src}" title="View larger"><img src="${src}" alt="${esc(alt || cap)}" loading="lazy"></a>${cap ? `<figcaption>${esc(cap)}</figcaption>` : ''}</figure>`).join('')}</div>` : ''}
         ${code ? `<details class="step-code"><summary>${ic('nb')}<span>${esc(code[0])}</span></summary><pre><code>${esc(code[1])}</code></pre></details>` : ''}
       </li>`).join('')}
     </ol>
@@ -1773,6 +1773,12 @@ async function open(t) {
   if (m.section === undefined || t.p.sectionOnly || t.p.noSection) m.section = !!t.p.section && !t.p.noSection;   // section-only models can't be toggled out of it
   applySection(m);
   setFocusControls(m);
+  // content.js thermalOn: open with the temperature view on (until the visitor turns it off)
+  if (m.thermal === undefined && t.p.thermalOn && t.p.thermal) {
+    m.thermal = true;
+    try { await loadThermal(m, t.p); } catch { m.thermal = false; }
+    if (cur !== t) return;
+  }
   if (m.thermal) applyThermal(m);
   if (m.feaField) applyFea(m);
   $('#toolbar').innerHTML = toolbar(t);
