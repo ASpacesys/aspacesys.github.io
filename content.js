@@ -83,7 +83,7 @@ window.CONTENT = {
    "<span class=\"todo\">Something non-engineering: a sport, a game, a show, a skill you're learning</span>"
   ],
   "robotics": {
-   "body": "<p>Maybe it's not so personal, but a lot of my good friends today were with me when I did FRC (<a href=\"https://www.thebluealliance.com/team/7419\" target=\"_blank\" rel=\"noopener\">team 7419, Tech Support</a>). I've been operator of the robot for a total of 131 matches, and there's almost nothing that compares to being behind the glass.</p>",
+   "body": "<p>A lot of my good friends today were with me when I did FRC (<a href=\"https://www.thebluealliance.com/team/7419\" target=\"_blank\" rel=\"noopener\">team 7419, Tech Support</a>). I've been operator of the robot for a total of 131 matches, and there's almost nothing that compares to being behind the glass.</p>",
    "photos": [
     ["images/personal/frc-01.jpg", "California North DCMP (April 2026), Cow Palace, San Francisco, CA"],
     ["images/personal/frc-02.jpg", "Aerospace Valley (April 2026), Eastside HS, Lancaster, CA"],
